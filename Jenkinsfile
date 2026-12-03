@@ -43,10 +43,10 @@ pipeline {
 
                 withSonarQubeEnv('SonarQube') {
                     sh '''
-                        mvn sonar:sonar \
-                        -Dsonar.projectKey=springboot-demo \
-                        -Dsonar.projectName=SpringBoot-Demo
-                    '''
+                        mvn org.sonarsource.scanner.maven:sonar-maven-plugin:3.11.0.3922:sonar \
+                -Dsonar.projectKey=springboot-demo \
+                -Dsonar.projectName=SpringBoot-Demo
+            '''
                 }
             }
         }
