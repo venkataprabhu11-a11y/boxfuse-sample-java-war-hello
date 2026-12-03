@@ -63,6 +63,28 @@ pipeline {
         '''
     }
 }
+        stage('Docker Build') {
+    steps {
+        echo 'Building Docker image...'
+
+        sh '''
+            docker build \
+            -t my-java-app:${BUILD_NUMBER} .
+        '''
+    }
+}
+        stage('Docker Image Scan') {
+    steps {
+        echo 'Scanning Docker image...'
+
+        sh '''
+            trivy image \
+            --severity HIGH,CRITICAL \
+            --exit-code 0 \
+            my-java-app:${BUILD_NUMBER}
+        '''
+    }
+}
 
         // 5. Check SonarQube Quality Gate
         stage('Quality Gate') {
