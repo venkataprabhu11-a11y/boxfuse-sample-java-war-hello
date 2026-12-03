@@ -193,15 +193,16 @@ EOF
                 export KUBECONFIG="$KCFG"
 
                 echo "Checking Kubernetes API..."
-                kubectl get nodes
+kubectl cluster-info
 
-                echo "Checking deployment permissions..."
-                kubectl auth can-i create deployments -n dev
+echo "Checking deployment permissions..."
+kubectl auth can-i create deployments -n dev
 
-                echo "Checking restricted access..."
-                kubectl auth can-i get nodes
+echo "Checking service permissions..."
+kubectl auth can-i create services -n dev
 
-                echo "Kubernetes connection test completed."
+echo "Checking namespace..."
+kubectl get pods -n dev
             '''
         }
     }
