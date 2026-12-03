@@ -11,8 +11,6 @@ pipeline {
     }
 
     stages {
-
-        // 1. Checkout source code
         stage('GitHub Checkout') {
             steps {
                 echo 'Checking out source code...'
@@ -20,7 +18,6 @@ pipeline {
             }
         }
 
-        // 2. Compile application
         stage('Build') {
             steps {
                 echo 'Building application...'
@@ -28,7 +25,6 @@ pipeline {
             }
         }
 
-        // 3. Run unit tests
         stage('Test') {
             steps {
                 echo 'Running unit tests...'
@@ -36,89 +32,97 @@ pipeline {
             }
         }
 
-        // 4. SonarQube code analysis
         stage('SonarQube Analysis') {
             steps {
                 echo 'Starting SonarQube analysis...'
-
                 withSonarQubeEnv('SonarQube') {
                     sh '''
                         mvn org.sonarsource.scanner.maven:sonar-maven-plugin:3.11.0.3922:sonar \
-                -Dsonar.projectKey=springboot-demo \
-                -Dsonar.projectName=SpringBoot-Demo
-            '''
+                        -Dsonar.projectKey=springboot-demo \
+                        -Dsonar.projectName=Java-WAR-Demo
+                    '''
                 }
             }
         }
+
         stage('Trivy Security Scan') {
-    steps {
-        echo 'Scanning project for vulnerabilities...'
+            steps {
+                echo 'Scanning project for vulnerabilities...'
+                sh '''
+                    trivy fs \
+                    --scanners vuln,misconfig,secret \
+                    --severity HIGH,CRITICAL \
+                    --exit-code 0 \
+                    .
+                '''
+            }
+        }
 
-        sh '''
-            trivy fs \
-            --scanners vuln,misconfig,secret \
-            --severity HIGH,CRITICAL \
-            --exit-code 0 \
-            .
-        '''
-    }
-}
-        stage('Docker Build') {
-    steps {
-        echo 'Building Docker image...'
-
-        sh '''
-            docker build \
-            -t my-java-app:${BUILD_NUMBER} .
-        '''
-    }
-}
-        stage('Docker Image Scan') {
-    steps {
-        echo 'Scanning Docker image...'
-
-        sh '''
-            trivy image \
-            --severity HIGH,CRITICAL \
-            --exit-code 0 \
-            my-java-app:${BUILD_NUMBER}
-        '''
-    }
-}
-
-        // 5. Check SonarQube Quality Gate
         stage('Quality Gate') {
             steps {
                 echo 'Waiting for SonarQube Quality Gate...'
-
                 timeout(time: 5, unit: 'MINUTES') {
                     waitForQualityGate abortPipeline: true
                 }
             }
         }
 
-        // 6. Package and deploy based on environment
+        stage('Package') {
+            steps {
+                echo 'Packaging WAR application...'
+                sh 'mvn package -DskipTests'
+                sh 'test -f target/hello-1.0.war'
+            }
+        }
+
+        stage('Docker Build') {
+            steps {
+                echo 'Building Java WAR Docker image...'
+                sh '''
+                    docker build -t java-war-app:${BUILD_NUMBER} .
+                '''
+            }
+        }
+
+        stage('Docker Image Scan') {
+            steps {
+                echo 'Scanning Docker image...'
+                sh '''
+                    trivy image \
+                    --severity HIGH,CRITICAL \
+                    --exit-code 0 \
+                    java-war-app:${BUILD_NUMBER}
+                '''
+            }
+        }
+
+        stage('Push to AWS ECR') {
+            steps {
+                echo 'Pushing image to AWS ECR...'
+                sh '''
+                    set -e
+                    set -o pipefail
+
+                    ECR_URL=492715478536.dkr.ecr.ap-south-2.amazonaws.com
+                    ECR_REPO=java_springboot_app
+
+                    aws ecr get-login-password --region ap-south-2 |
+                    docker login --username AWS --password-stdin "$ECR_URL"
+
+                    docker tag java-war-app:${BUILD_NUMBER} \
+                    "$ECR_URL/$ECR_REPO:${BUILD_NUMBER}"
+
+                    docker push "$ECR_URL/$ECR_REPO:${BUILD_NUMBER}"
+
+                    docker logout "$ECR_URL"
+                '''
+            }
+        }
+
         stage('Deploy') {
             steps {
-                script {
-                    echo "Selected environment: ${params.ENVIRONMENT}"
-
-                    if (params.ENVIRONMENT == 'DEV') {
-                        sh 'mvn package -DskipTests'
-                        echo 'Deploying to DEV'
-
-                    } else if (params.ENVIRONMENT == 'QA') {
-                        sh 'mvn package -DskipTests'
-                        echo 'Deploying to QA'
-
-                    } else if (params.ENVIRONMENT == 'STAGING') {
-                        sh 'mvn package -DskipTests'
-                        echo 'Deploying to STAGING'
-
-                    } else {
-                        error "Invalid environment: ${params.ENVIRONMENT}"
-                    }
-                }
+                echo "Selected environment: ${params.ENVIRONMENT}"
+                echo 'ECR push completed. Kubernetes deployment will be configured next.'
             }
         }
     }
@@ -127,7 +131,6 @@ pipeline {
         success {
             echo 'CI/CD pipeline completed successfully!'
         }
-
         failure {
             echo 'Pipeline failed. Check console output.'
         }
