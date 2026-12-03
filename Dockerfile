@@ -1,9 +1,12 @@
-FROM eclipse-temurin:17-jre
 
-WORKDIR /app
+FROM tomcat:9.0-jdk17-temurin
 
-COPY target/*.jar app.jar
+# Remove Tomcat's default application
+RUN rm -rf /usr/local/tomcat/webapps/*
+
+# Deploy your WAR as the root application
+COPY target/hello-1.0.war /usr/local/tomcat/webapps/ROOT.war
 
 EXPOSE 8080
 
-ENTRYPOINT ["java", "-jar", "app.jar"]
+CMD ["catalina.sh", "run"]
