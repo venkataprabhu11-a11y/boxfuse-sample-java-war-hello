@@ -119,6 +119,7 @@ pipeline {
             }
         }
 
+
 stage('Test Kubernetes Connection') {
     steps {
         withCredentials([
@@ -136,7 +137,6 @@ stage('Test Kubernetes Connection') {
                 set +x
                 set -eu
 
-                # Start SSH tunnel
                 ssh -i "$SSH_KEY" \
                     -o IdentitiesOnly=yes \
                     -o BatchMode=yes \
@@ -148,12 +148,10 @@ stage('Test Kubernetes Connection') {
 
                 TUNNEL_PID=$!
 
-                cleanup() {
-                    kill "$TUNNEL_PID" 2>/dev/null || true
-                }
-                trap cleanup EXIT
+                KCFG=$(mktemp)
+                trap 'kill "$TUNNEL_PID" 2>/dev/null || true; rm -f "$KCFG"' EXIT
+                chmod 600 "$KCFG"
 
-                # Wait for tunnel
                 for i in $(seq 1 20); do
                     if nc -z 127.0.0.1 16443; then
                         break
@@ -162,12 +160,6 @@ stage('Test Kubernetes Connection') {
                 done
 
                 nc -z 127.0.0.1 16443
-
-                # Create temporary kubeconfig
-                KCFG=$(mktemp)
-                chmod 600 "$KCFG"
-
-                trap 'kill "$TUNNEL_PID" 2>/dev/null || true; rm -f "$KCFG"' EXIT
 
                 cat > "$KCFG" <<EOF
 apiVersion: v1
@@ -192,21 +184,21 @@ EOF
 
                 export KUBECONFIG="$KCFG"
 
-                echo "Checking Kubernetes API..."
-kubectl cluster-info
+                echo "Checking deployment permission..."
+                test "$(kubectl auth can-i create deployments -n dev)" = "yes"
 
-echo "Checking deployment permissions..."
-kubectl auth can-i create deployments -n dev
+                echo "Checking service permission..."
+                test "$(kubectl auth can-i create services -n dev)" = "yes"
 
-echo "Checking service permissions..."
-kubectl auth can-i create services -n dev
+                echo "Checking namespace access..."
+                kubectl get pods -n dev
 
-echo "Checking namespace..."
-kubectl get pods -n dev
+                echo "Kubernetes connection and permissions verified!"
             '''
         }
     }
 }
+
 
         stage('Deploy') {
             steps {
