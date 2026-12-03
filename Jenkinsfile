@@ -124,7 +124,7 @@ stage('Test Kubernetes Connection') {
         withCredentials([
             string(credentialsId: 'kind-k8s-token',
                    variable: 'K8S_TOKEN'),
-            string(credentialsId: 'kind-k8s-ca',
+            string(credentialsId: 'kind-ca',
                    variable: 'K8S_CA'),
             sshUserPrivateKey(
                 credentialsId: 'kind-ssh-key',
