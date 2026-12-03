@@ -50,6 +50,19 @@ pipeline {
                 }
             }
         }
+        stage('Trivy Security Scan') {
+    steps {
+        echo 'Scanning project for vulnerabilities...'
+
+        sh '''
+            trivy fs \
+            --scanners vuln,misconfig,secret \
+            --severity HIGH,CRITICAL \
+            --exit-code 0 \
+            .
+        '''
+    }
+}
 
         // 5. Check SonarQube Quality Gate
         stage('Quality Gate') {
