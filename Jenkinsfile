@@ -1,73 +1,100 @@
+
 pipeline {
     agent any
-    
-     parameters {
-                choice(
+
+    parameters {
+        choice(
             name: 'ENVIRONMENT',
             choices: ['DEV', 'QA', 'STAGING'],
             description: 'Select deployment environment'
         )
-
-     }
+    }
 
     stages {
-        stage('git hub') {
+
+        // 1. Checkout source code
+        stage('GitHub Checkout') {
             steps {
-                echo "Git..."
+                echo 'Checking out source code...'
                 git 'https://github.com/venkataprabhu11-a11y/boxfuse-sample-java-war-hello.git'
             }
         }
-        stage('build') {
+
+        // 2. Compile application
+        stage('Build') {
             steps {
-                echo 'buidling....'
-                sh 'mvn compile'
+                echo 'Building application...'
+                sh 'mvn clean compile'
             }
         }
-        stage('SonarQube Analysis') {
-    steps {
-        withSonarQubeEnv('SonarQube') {
-            sh '''
-                mvn sonar:sonar \
-                -Dsonar.projectKey=springboot-demo \
-                -Dsonar.projectName=SpringBoot-Demo
-            '''
-        }
-    }
-}
 
-stage('Quality Gate') {
-    steps {
-        timeout(time: 5, unit: 'MINUTES') {
-            waitForQualityGate abortPipeline: true
+        // 3. Run unit tests
+        stage('Test') {
+            steps {
+                echo 'Running unit tests...'
+                sh 'mvn test'
+            }
         }
-    }
-}
+
+        // 4. SonarQube code analysis
+        stage('SonarQube Analysis') {
+            steps {
+                echo 'Starting SonarQube analysis...'
+
+                withSonarQubeEnv('SonarQube') {
+                    sh '''
+                        mvn sonar:sonar \
+                        -Dsonar.projectKey=springboot-demo \
+                        -Dsonar.projectName=SpringBoot-Demo
+                    '''
+                }
+            }
+        }
+
+        // 5. Check SonarQube Quality Gate
+        stage('Quality Gate') {
+            steps {
+                echo 'Waiting for SonarQube Quality Gate...'
+
+                timeout(time: 5, unit: 'MINUTES') {
+                    waitForQualityGate abortPipeline: true
+                }
+            }
+        }
+
+        // 6. Package and deploy based on environment
         stage('Deploy') {
             steps {
                 script {
                     echo "Selected environment: ${params.ENVIRONMENT}"
-                  
+
                     if (params.ENVIRONMENT == 'DEV') {
-                        sh 'echo Deploying to DEV'
-                        sh 'mvn clean package"
+                        sh 'mvn package -DskipTests'
+                        echo 'Deploying to DEV'
+
                     } else if (params.ENVIRONMENT == 'QA') {
-                        sh 'echo Deploying to QA'
-                        sh 'mvn clean package"
+                        sh 'mvn package -DskipTests'
+                        echo 'Deploying to QA'
+
                     } else if (params.ENVIRONMENT == 'STAGING') {
-                        sh 'echo Deploying to STAGING'
-                        sh 'mvn clean package"
+                        sh 'mvn package -DskipTests'
+                        echo 'Deploying to STAGING'
+
                     } else {
                         error "Invalid environment: ${params.ENVIRONMENT}"
                     }
                 }
             }
         }
-                    
-        stage('test') {
-            steps {
-                echo 'testing'
-                sh 'mvn test'
-            }
+    }
+
+    post {
+        success {
+            echo 'CI/CD pipeline completed successfully!'
+        }
+
+        failure {
+            echo 'Pipeline failed. Check console output.'
         }
     }
 }
